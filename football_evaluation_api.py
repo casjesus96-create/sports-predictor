@@ -218,9 +218,10 @@ def football_prediction_history(
     team: str | None = Query(None, min_length=2, max_length=120),
     result_status: str | None = Query(None, alias="status", pattern="^(PENDING|SETTLED|CANCELLED)$"),
     model_version: str | None = Query(None, min_length=3, max_length=80),
-    limit: int = Query(100, ge=1, le=500),
+    model_scope: str = Query("OFFICIAL", pattern="^(OFFICIAL|EXPERIMENTAL|ALL)$"),
+    limit: int = Query(200, ge=1, le=500),
 ):
-    """Return immutable official-model snapshots for the football history screen."""
+    """Return immutable football snapshots with an explicit competition/model scope."""
     try:
         query = (
             get_supabase_client().table("football_prediction_snapshots")
@@ -232,6 +233,7 @@ def football_prediction_history(
                 "result_source,settled_at"
             )
             .order("kickoff_at", desc=True)
+            .order("created_at", desc=True)
             .limit(limit)
         )
         if competition:
@@ -240,6 +242,11 @@ def football_prediction_history(
             query = query.eq("result_status", result_status.upper())
         if model_version:
             query = query.eq("model_version", model_version)
+        elif model_scope == "OFFICIAL":
+            # The official history must never silently mix shadow/experimental snapshots.
+            query = query.eq("model_version", MODEL_VERSION)
+        elif model_scope == "EXPERIMENTAL":
+            query = query.neq("model_version", MODEL_VERSION)
         if team:
             # PostgREST OR filter searches either side without changing the stored snapshot.
             escaped = team.strip().replace(",", "\\,").replace("%", "\\%").replace("_", "\\_")
@@ -254,6 +261,7 @@ def football_prediction_history(
                 "team": team.strip() if team else None,
                 "status": result_status.upper() if result_status else None,
                 "model_version": model_version,
+                "model_scope": model_scope if not model_version else "VERSION",
             },
             "snapshots": rows,
             "source": "football_prediction_snapshots",

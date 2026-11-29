@@ -130,3 +130,95 @@ def test_season_metrics_use_home_draw_and_away_actual_indices():
     assert metrics["accuracy"] == 1.0
     assert metrics["brier_score"] == 0.06
     assert math.isclose(metrics["log_loss"], -math.log(0.8), abs_tol=1e-6)
+
+
+def test_history_defaults_to_official_model_and_supports_all_competitions(monkeypatch):
+    from types import SimpleNamespace
+    import football_evaluation_api as api
+
+    class FakeQuery:
+        def __init__(self):
+            self.filters = []
+            self.orders = []
+            self.selected = None
+            self.limit_value = None
+        def select(self, value):
+            self.selected = value
+            return self
+        def order(self, field, desc=False):
+            self.orders.append((field, desc))
+            return self
+        def limit(self, value):
+            self.limit_value = value
+            return self
+        def eq(self, field, value):
+            self.filters.append(("eq", field, value))
+            return self
+        def neq(self, field, value):
+            self.filters.append(("neq", field, value))
+            return self
+        def or_(self, value):
+            self.filters.append(("or", value))
+            return self
+        def execute(self):
+            return SimpleNamespace(data=[{"id": "snapshot-1"}])
+
+    query = FakeQuery()
+    class FakeClient:
+        def table(self, name):
+            assert name == "football_prediction_snapshots"
+            return query
+
+    monkeypatch.setattr(api, "get_supabase_client", lambda: FakeClient())
+    result = api.football_prediction_history(
+        competition=None, team=None, result_status=None,
+        model_version=None, model_scope="OFFICIAL", limit=500,
+    )
+
+    assert result["count"] == 1
+    assert result["filters"]["competition"] is None
+    assert result["filters"]["model_scope"] == "OFFICIAL"
+    assert ("eq", "model_version", api.MODEL_VERSION) in query.filters
+    assert query.limit_value == 500
+    assert query.orders == [("kickoff_at", True), ("created_at", True)]
+
+
+def test_history_can_separate_experimental_and_all_model_snapshots(monkeypatch):
+    from types import SimpleNamespace
+    import football_evaluation_api as api
+
+    class FakeQuery:
+        def __init__(self):
+            self.filters = []
+        def select(self, value): return self
+        def order(self, field, desc=False): return self
+        def limit(self, value): return self
+        def eq(self, field, value):
+            self.filters.append(("eq", field, value))
+            return self
+        def neq(self, field, value):
+            self.filters.append(("neq", field, value))
+            return self
+        def execute(self): return SimpleNamespace(data=[])
+
+    query = FakeQuery()
+    class FakeClient:
+        def table(self, name): return query
+
+    monkeypatch.setattr(api, "get_supabase_client", lambda: FakeClient())
+    experimental = api.football_prediction_history(
+        competition="pl", team=None, result_status="PENDING",
+        model_version=None, model_scope="EXPERIMENTAL", limit=200,
+    )
+    assert ("neq", "model_version", api.MODEL_VERSION) in query.filters
+    assert ("eq", "competition_code", "PL") in query.filters
+    assert ("eq", "result_status", "PENDING") in query.filters
+    assert experimental["filters"]["model_scope"] == "EXPERIMENTAL"
+
+    query.filters.clear()
+    all_models = api.football_prediction_history(
+        competition=None, team=None, result_status=None,
+        model_version=None, model_scope="ALL", limit=200,
+    )
+    assert not any(item[1] == "model_version" for item in query.filters)
+    assert all_models["filters"]["model_scope"] == "ALL"
