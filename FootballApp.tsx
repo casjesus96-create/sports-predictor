@@ -2290,6 +2290,8 @@ export default function FootballApp() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [historyStatus, setHistoryStatus] = useState<"ALL" | "PENDING" | "SETTLED">("ALL");
+  const [historyCompetition, setHistoryCompetition] = useState("ALL");
+  const [historyModelScope, setHistoryModelScope] = useState<"OFFICIAL" | "EXPERIMENTAL" | "ALL">("OFFICIAL");
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
   const [crossLeagueComparison, setCrossLeagueComparison] = useState<any>(null);
   const [crossLeagueSeasons, setCrossLeagueSeasons] = useState<any>(null);
@@ -2389,14 +2391,21 @@ export default function FootballApp() {
     }
   }
 
-  async function loadHistory(statusFilter: "ALL" | "PENDING" | "SETTLED" = historyStatus) {
+  async function loadHistory(
+    statusFilter: "ALL" | "PENDING" | "SETTLED" = historyStatus,
+    competitionFilter: string = historyCompetition,
+    modelScope: "OFFICIAL" | "EXPERIMENTAL" | "ALL" = historyModelScope,
+  ) {
     setHistoryLoading(true); setHistoryError(""); setView("history");
     try {
-      const params = new URLSearchParams({ competition, limit: "200" });
+      const params = new URLSearchParams({ limit: "500", model_scope: modelScope });
+      if (competitionFilter !== "ALL") params.set("competition", competitionFilter);
       if (statusFilter !== "ALL") params.set("status", statusFilter);
+      const evaluationParams = new URLSearchParams();
+      if (competitionFilter !== "ALL") evaluationParams.set("competition", competitionFilter);
       const [response, evaluationResponse] = await Promise.all([
         fetch(`${API}/history?${params.toString()}`),
-        fetch(`${API}/evaluation?competition=${encodeURIComponent(competition)}`),
+        fetch(`${API}/evaluation${evaluationParams.size ? `?${evaluationParams.toString()}` : ""}`),
       ]);
       const body = await response.json();
       const evaluationBody = await evaluationResponse.json();
@@ -2571,13 +2580,28 @@ export default function FootballApp() {
 
       {view === "history" && <section style={cardStyle}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <div><h2 style={{ margin: 0 }}>Historial de predicciones guardadas</h2><p style={{ color: "#9ca3af", fontSize: 12, margin: "5px 0 0" }}>Snapshots originales e inmutables del modelo oficial · {selectedLeague.name}</p></div>
+          <div><h2 style={{ margin: 0 }}>Historial de predicciones guardadas</h2><p style={{ color: "#9ca3af", fontSize: 12, margin: "5px 0 0" }}>Snapshots originales e inmutables · {historyCompetition === "ALL" ? "Todas las competiciones (9)" : LEAGUES.find(item => item.code === historyCompetition)?.name || historyCompetition}</p></div>
           <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
             <button type="button" onClick={loadCrossLeagueComparison} disabled={crossLeagueLoading} style={buttonStyle}>{crossLeagueLoading ? "Comparando…" : "Comparar cinco ligas"}</button>
             <button type="button" onClick={() => loadHistory()} disabled={historyLoading} style={buttonStyle}>{historyLoading ? "Actualizando…" : "Actualizar"}</button>
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "12px 0" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", margin: "12px 0" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, color: "#cbd5e1", fontSize: 11 }}>
+            Competición
+            <select aria-label="Filtrar historial por competición" value={historyCompetition} onChange={event => { const value = event.target.value; setHistoryCompetition(value); loadHistory(historyStatus, value, historyModelScope); }} style={{ minHeight: 38, minWidth: 170, padding: 7, borderRadius: 7, border: "1px solid #475569", background: "#111827", color: "#f9fafb" }}>
+              <option value="ALL">Todas las competiciones (9)</option>
+              {LEAGUES.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}
+            </select>
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, color: "#cbd5e1", fontSize: 11 }}>
+            Tipo de modelo
+            <select aria-label="Filtrar historial por tipo de modelo" value={historyModelScope} onChange={event => { const value = event.target.value as "OFFICIAL" | "EXPERIMENTAL" | "ALL"; setHistoryModelScope(value); loadHistory(historyStatus, historyCompetition, value); }} style={{ minHeight: 38, minWidth: 155, padding: 7, borderRadius: 7, border: "1px solid #475569", background: "#111827", color: "#f9fafb" }}>
+              <option value="OFFICIAL">Solo oficial</option>
+              <option value="EXPERIMENTAL">Solo experimental</option>
+              <option value="ALL">Todos los modelos</option>
+            </select>
+          </label>
           {(["ALL", "PENDING", "SETTLED"] as const).map((status) => <button key={status} type="button" onClick={() => { setHistoryStatus(status); loadHistory(status); }} style={{ ...buttonStyle, background: historyStatus === status ? "#0f766e" : "#1f2937" }}>{status === "ALL" ? "Todos" : status === "PENDING" ? "Pendientes" : "Liquidados"}</button>)}
           <button type="button" onClick={() => { setView("games"); loadData("games"); }} style={{ ...buttonStyle, background: "#334155" }}>Volver a partidos</button>
         </div>
@@ -2632,7 +2656,7 @@ export default function FootballApp() {
           <p style={{ margin: "7px 0 0", color: "#fbbf24", fontSize: 11 }}>{historyEvaluation.status === "descriptive_only" ? "Evaluación descriptiva; no implica validación predictiva." : "Muestra insuficiente para conclusiones. Se requieren al menos 30 partidos y aun así interpretar con cautela."}</p>
         </section>}
 
-        {!historyLoading && !historyError && historyRows.length === 0 && <p style={{ color: "#fbbf24" }}>No hay snapshots para esta competición y filtro. Recuerda que el historial comienza a guardar predicciones desde que la persistencia está activa; no reconstruye predicciones antiguas que nunca se guardaron.</p>}
+        {!historyLoading && !historyError && historyRows.length === 0 && <p style={{ color: "#fbbf24" }}>No hay snapshots para esta selección. El historial comienza a guardar predicciones desde que la persistencia está activa; no reconstruye pronósticos antiguos que nunca se guardaron.</p>}
         {historyRows.map((item) => {
           const selected = selectedSnapshotId === item.id;
           const payload = item.prediction_payload || {};
@@ -2643,7 +2667,7 @@ export default function FootballApp() {
           const outcomeLabel = actualOutcome === "HOME" ? "Local" : actualOutcome === "AWAY" ? "Visitante" : actualOutcome === "DRAW" ? "Empate" : "—";
           return <article key={item.id} style={{ marginTop: 10, padding: 12, border: "1px solid #475569", borderRadius: 9, background: "#0b1220" }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}><strong>{item.home_team} vs {item.away_team}</strong><span style={{ color: item.result_status === "SETTLED" ? "#86efac" : "#fbbf24" }}>{item.result_status === "SETTLED" ? "Liquidado" : item.result_status}</span></div>
-            <p style={{ margin: "5px 0", color: "#9ca3af", fontSize: 12 }}>{item.competition_code} · {localDate(item.kickoff_at)} · {item.model_version} · {String(item.model_version || "").startsWith("FOOTBALL-CROSSCOMP-SHADOW-") ? "EXPERIMENTAL" : "OFICIAL"}</p>
+            <p style={{ margin: "5px 0", color: "#9ca3af", fontSize: 12 }}>{item.competition_code} · {localDate(item.kickoff_at)} · {item.model_version} · {item.model_version === "FOOTBALL-POISSON-0.5.0" ? "OFICIAL" : "EXPERIMENTAL"}</p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 112px), 1fr))", gap: 7 }}>
               <div style={{ background: "#172033", padding: 8, borderRadius: 7 }}>Local <strong>{percent(probs.home)}</strong></div>
               <div style={{ background: "#172033", padding: 8, borderRadius: 7 }}>Empate <strong>{percent(probs.draw)}</strong></div>
