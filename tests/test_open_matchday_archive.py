@@ -34,7 +34,7 @@ def test_open_matchday_season_suffix_uses_football_season_code():
         ("FL1", "FRA_1_ligue-1"),
     ],
 )
-def test_source_url_targets_only_the_four_existing_archive_competitions(competition, folder):
+def test_source_url_targets_only_the_nine_existing_archive_competitions(competition, folder):
     url = _source_url(competition, 2026)
     assert folder in url
     assert url.endswith("/results_2627.csv")
