@@ -165,7 +165,6 @@ def sync_open_matchday_archive(
     if unknown:
         raise ValueError(f"Competiciones open-matchday no admitidas: {', '.join(unknown)}")
 
-    client = None
     totals = {
         "downloaded": 0,
         "inserted_or_updated": 0,
@@ -180,8 +179,12 @@ def sync_open_matchday_archive(
     from football_archive import get_supabase_client
     client = get_supabase_client()
 
+    # open-matchday currently publishes the active 2026/27 season only.
+    # Keep this adapter on the live season even when the other importers are
+    # manually backfilled across older years.
+    refresh_year = current_year
     for code in selected:
-        for year in range(start_year, end_year + 1):
+        for year in (refresh_year,):
             item = {
                 "competition": code,
                 "season": str(year),
@@ -243,8 +246,8 @@ def sync_open_matchday_archive(
         "source": SOURCE,
         "source_url": SOURCE_REPOSITORY_URL,
         "attribution": "open-matchday (personal, non-commercial use; attribution required)",
-        "start_year": start_year,
-        "end_year": end_year,
+        "start_year": refresh_year,
+        "end_year": refresh_year,
         "competitions": selected,
         **totals,
         "coverage_by_competition": coverage,
