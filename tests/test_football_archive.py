@@ -790,16 +790,16 @@ def test_archive_registry_includes_openfootball_competitions_without_expanding_a
     assert set(COMPETITIONS) == {"PL", "PD", "SA", "BL1", "FL1"}
 
 
-def test_calendar_year_season_comparison_uses_calendar_neighbors(monkeypatch):
+def test_calendar_year_season_comparison_uses_canonical_and_calendar_storage_variants(monkeypatch):
     import football_archive
 
     captured = []
-
     class Query:
         def select(self, *_args, **_kwargs): return self
-        def eq(self, column, value):
+        def eq(self, *_args, **_kwargs): return self
+        def in_(self, column, values):
             if column == "season":
-                captured.append(value)
+                captured.extend(values)
             return self
         def order(self, *_args, **_kwargs): return self
         def limit(self, *_args, **_kwargs): return self
@@ -812,7 +812,8 @@ def test_calendar_year_season_comparison_uses_calendar_neighbors(monkeypatch):
     result = football_archive.archive_season_comparison(competition="BSA", season="2024")
 
     assert result["selected_competition_name"] == "Brasileirão Série A"
-    assert {"2023", "2024", "2025"}.issubset(set(captured))
+    assert result["selected_season"] == "2425"
+    assert {"2324", "2023", "2425", "2024", "2526", "2025"}.issubset(set(captured))
 
 
 
