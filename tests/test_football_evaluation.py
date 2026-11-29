@@ -142,7 +142,7 @@ def test_history_defaults_to_official_model_and_supports_all_competitions(monkey
             self.orders = []
             self.selected = None
             self.limit_value = None
-        def select(self, value):
+        def select(self, value, count=None):
             self.selected = value
             return self
         def order(self, field, desc=False):
@@ -161,7 +161,7 @@ def test_history_defaults_to_official_model_and_supports_all_competitions(monkey
             self.filters.append(("or", value))
             return self
         def execute(self):
-            return SimpleNamespace(data=[{"id": "snapshot-1"}])
+            return SimpleNamespace(data=[{"id": "snapshot-1"}], count=1)
 
     query = FakeQuery()
     class FakeClient:
@@ -191,7 +191,7 @@ def test_history_can_separate_experimental_and_all_model_snapshots(monkeypatch):
     class FakeQuery:
         def __init__(self):
             self.filters = []
-        def select(self, value): return self
+        def select(self, value, count=None): return self
         def order(self, field, desc=False): return self
         def limit(self, value): return self
         def eq(self, field, value):
@@ -254,7 +254,7 @@ def test_history_applies_team_and_inclusive_calendar_date_filters(monkeypatch):
             self.filters.append(("or", value))
             return self
         def execute(self):
-            return SimpleNamespace(data=[{"id": "matching-snapshot"}])
+            return SimpleNamespace(data=[{"id": "matching-snapshot"}], count=1)
 
     query = FakeQuery()
     class FakeClient:
