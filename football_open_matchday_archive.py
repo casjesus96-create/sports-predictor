@@ -1,7 +1,7 @@
 """Daily results adapter for the open-matchday CSV publication.
 
 The upstream dataset permits informational, non-commercial use with attribution.
-This adapter imports only four already-configured archive competitions. It does
+This adapter imports only nine already-configured archive competitions. It does
 not ingest odds, fixtures, or other competitions, and never changes predictions.
 
 The source_key deliberately matches the legacy Openfootball key format so that
@@ -35,7 +35,7 @@ BASE_URL = "https://raw.githubusercontent.com/oladeeayo/open-matchday/master/dat
 TIMEOUT_SECONDS = 30
 MAX_SCORE = 30
 
-# These are the four competitions already present in the owned archive.
+# These are the nine competitions already present in the owned archive.
 # The source publishes the current season as YY(YY+1), including the calendar-
 # year Brasileirão file (e.g. results_2627.csv contains 2026 results).
 OPEN_MATCHDAY_COMPETITIONS = {
