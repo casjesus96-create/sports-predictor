@@ -237,7 +237,8 @@ def football_prediction_history(
                 "model_version,home_probability,draw_probability,away_probability,"
                 "expected_goals,prediction_payload,data_cutoff_at,created_at,"
                 "result_status,actual_home_score,actual_away_score,actual_outcome,"
-                "result_source,settled_at"
+                "result_source,settled_at",
+                count="exact",
             )
             .order("kickoff_at", desc=True)
             .order("created_at", desc=True)
@@ -263,11 +264,12 @@ def football_prediction_history(
             # PostgREST OR filter searches either side without changing the stored snapshot.
             escaped = team.strip().replace(",", "\\,").replace("%", "\\%").replace("_", "\\_")
             query = query.or_(f"home_team.ilike.%{escaped}%,away_team.ilike.%{escaped}%")
-        rows = query.execute().data or []
+        result = query.execute()
+        rows = result.data or []
         return {
             "success": True,
             "read_only": True,
-            "count": len(rows),
+            "count": result.count if result.count is not None else len(rows),
             "filters": {
                 "competition": competition.upper() if competition else None,
                 "team": team.strip() if team else None,
