@@ -1,7 +1,7 @@
 """Daily results adapter for the open-matchday CSV publication.
 
 The upstream dataset permits informational, non-commercial use with attribution.
-This adapter imports only four already-configured archive competitions. It does
+This adapter imports only nine already-configured archive competitions. It does
 not ingest odds, fixtures, or other competitions, and never changes predictions.
 
 The source_key deliberately matches the legacy Openfootball key format so that
@@ -19,7 +19,12 @@ from typing import Any
 
 import requests
 
-from football_archive import normalize_team_key, UPSERT_BATCH_SIZE
+from football_archive import (
+    SOURCE_NAME as FOOTBALL_DATA_SOURCE,
+    normalize_team_key,
+    season_code,
+    UPSERT_BATCH_SIZE,
+)
 from football_open_data_archive import _store_rows
 
 logger = logging.getLogger(__name__)
@@ -30,7 +35,7 @@ BASE_URL = "https://raw.githubusercontent.com/oladeeayo/open-matchday/master/dat
 TIMEOUT_SECONDS = 30
 MAX_SCORE = 30
 
-# These are the four competitions already present in the owned archive.
+# These are the nine competitions already present in the owned archive.
 # The source publishes the current season as YY(YY+1), including the calendar-
 # year Brasileirão file (e.g. results_2627.csv contains 2026 results).
 OPEN_MATCHDAY_COMPETITIONS = {
@@ -49,6 +54,26 @@ OPEN_MATCHDAY_COMPETITIONS = {
     "CL": {
         "name": "UEFA Champions League",
         "folder": "UEFA_1_champions-league",
+    },
+    "PL": {
+        "name": "Premier League",
+        "folder": "ENG_1_premier-league",
+    },
+    "PD": {
+        "name": "LaLiga",
+        "folder": "ESP_1_la-liga",
+    },
+    "SA": {
+        "name": "Serie A",
+        "folder": "ITA_1_serie-a",
+    },
+    "BL1": {
+        "name": "Bundesliga",
+        "folder": "GER_1_bundesliga",
+    },
+    "FL1": {
+        "name": "Ligue 1",
+        "folder": "FRA_1_ligue-1",
     },
 }
 
@@ -113,12 +138,22 @@ def parse_open_matchday_results(
         ):
             continue
 
-        # Compatibility with football_open_data_archive.parse_openfootball_matches:
-        # identical source identity means a refresh updates the existing row.
-        identity = "|".join((
-            "openfootball", code, str(int(season_year)),
-            match_date, home_key, away_key,
-        ))
+        # Preserve the existing archive's exact natural identity. The four
+        # Openfootball competitions use its legacy Openfootball key; the five
+        # major European leagues use the Football-Data key so this refresh
+        # updates the existing row instead of inserting a duplicate.
+        if code in {"PL", "PD", "SA", "BL1", "FL1"}:
+            archive_season = season_code(int(season_year))
+            identity = "|".join((
+                FOOTBALL_DATA_SOURCE, code, archive_season,
+                match_date, home_key, away_key,
+            ))
+        else:
+            archive_season = str(int(season_year))
+            identity = "|".join((
+                "openfootball", code, archive_season,
+                match_date, home_key, away_key,
+            ))
         source_key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
         rows.append({
             "source_key": source_key,
@@ -126,7 +161,7 @@ def parse_open_matchday_results(
             "source_url": source_url or SOURCE_REPOSITORY_URL,
             "competition_code": code,
             "competition_name": config["name"],
-            "season": str(int(season_year)),
+            "season": archive_season,
             "match_date": match_date,
             "home_team": home_name,
             "home_team_key": home_key,

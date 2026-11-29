@@ -27,9 +27,14 @@ def test_open_matchday_season_suffix_uses_football_season_code():
         ("PPL", "POR_1_primeira-liga"),
         ("BSA", "BRA_1_serie-a"),
         ("CL", "UEFA_1_champions-league"),
+        ("PL", "ENG_1_premier-league"),
+        ("PD", "ESP_1_la-liga"),
+        ("SA", "ITA_1_serie-a"),
+        ("BL1", "GER_1_bundesliga"),
+        ("FL1", "FRA_1_ligue-1"),
     ],
 )
-def test_source_url_targets_only_the_four_existing_archive_competitions(competition, folder):
+def test_source_url_targets_only_the_nine_existing_archive_competitions(competition, folder):
     url = _source_url(competition, 2026)
     assert folder in url
     assert url.endswith("/results_2627.csv")
@@ -74,9 +79,38 @@ def test_parser_reuses_legacy_openfootball_source_key_for_same_match():
     assert open_matchday[0]["source"] == "open-matchday"
 
 
+
+@pytest.mark.parametrize("competition", ["PL", "PD", "SA", "BL1", "FL1"])
+def test_major_league_refresh_reuses_existing_football_data_source_key(competition):
+    from football_archive import build_match_payload
+
+    refreshed = parse_open_matchday_results(
+        HEADER + "14,2026-11-28,16:30,Man United,Chelsea,2,1,H,espn\n",
+        competition,
+        2026,
+    )
+    existing = build_match_payload(
+        {
+            "Date": "28/11/2026",
+            "HomeTeam": "Man United",
+            "AwayTeam": "Chelsea",
+            "FTHG": "2",
+            "FTAG": "1",
+        },
+        competition,
+        "2627",
+    )
+
+    assert len(refreshed) == 1
+    assert existing is not None
+    assert refreshed[0]["season"] == "2627"
+    assert refreshed[0]["source"] == "open-matchday"
+    assert refreshed[0]["source_key"] == existing["source_key"]
+
+
 def test_parser_rejects_unconfigured_competitions():
     with pytest.raises(ValueError):
-        parse_open_matchday_results(HEADER, "PL", 2026)
+        parse_open_matchday_results(HEADER, "UNKNOWN", 2026)
 
 
 def test_sync_reports_latest_match_date_and_upserts_completed_rows(monkeypatch):
