@@ -3,7 +3,6 @@ from datetime import datetime, timezone
 import pytest
 
 from football_open_matchday_archive import (
-    OPEN_MATCHDAY_COMPETITIONS,
     SOURCE,
     _season_suffix,
     _source_url,
@@ -121,3 +120,25 @@ def test_sync_reports_latest_match_date_and_upserts_completed_rows(monkeypatch):
     assert result["inserted_or_updated"] == 1
     assert result["season_results"][0]["latest_match_date"] == "2026-11-29"
     assert result["coverage_by_competition"][0]["latest_match_date"] == "2026-11-29"
+
+
+def test_sync_refreshes_only_the_published_current_season(monkeypatch):
+    import football_archive
+    import football_open_matchday_archive as archive
+
+    calls = []
+    monkeypatch.setattr(football_archive, "get_supabase_client", lambda: object())
+
+    def fake_download(code, year):
+        calls.append((code, year))
+        return [], _source_url(code, year)
+
+    monkeypatch.setattr(archive, "_download_season", fake_download)
+
+    result = archive.sync_open_matchday_archive(
+        start_year=2025, end_year=2026, competitions=["DED"]
+    )
+
+    assert calls == [("DED", datetime.now(timezone.utc).year)]
+    assert result["start_year"] == datetime.now(timezone.utc).year
+    assert result["season_results"][0]["season"] == str(datetime.now(timezone.utc).year)
