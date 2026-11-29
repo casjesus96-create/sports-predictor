@@ -2405,7 +2405,7 @@ export default function FootballApp() {
       if (competitionFilter !== "ALL") evaluationParams.set("competition", competitionFilter);
       const [response, evaluationResponse] = await Promise.all([
         fetch(`${API}/history?${params.toString()}`),
-        fetch(`${API}/evaluation${evaluationParams.size ? `?${evaluationParams.toString()}` : ""}`),
+        fetch(`${API}/evaluation${evaluationParams.toString() ? `?${evaluationParams.toString()}` : ""}`),
       ]);
       const body = await response.json();
       const evaluationBody = await evaluationResponse.json();
@@ -2646,7 +2646,7 @@ export default function FootballApp() {
           })}
           <p style={{ color: "#9ca3af", fontSize: 11, marginBottom: 0 }}>Sesgo = probabilidad media pronosticada menos frecuencia observada. Los intervalos agrupados por fecha describen incertidumbre; no prueban causalidad ni justifican recalibración. No se modifican las predicciones oficiales.</p>
         </section>}
-        {historyEvaluation && <section style={{ margin: "12px 0", padding: 11, borderRadius: 8, background: "#172033" }}>
+        {historyEvaluation && historyModelScope === "OFFICIAL" && <section style={{ margin: "12px 0", padding: 11, borderRadius: 8, background: "#172033" }}>
           <strong>Rendimiento del modelo oficial · {historyEvaluation.sample_size ?? 0} partidos liquidados</strong>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 112px), 1fr))", gap: 8, marginTop: 8 }}>
             <div>Accuracy <strong>{percent(historyEvaluation.metrics?.accuracy)}</strong></div>
@@ -2656,6 +2656,7 @@ export default function FootballApp() {
           <p style={{ margin: "7px 0 0", color: "#fbbf24", fontSize: 11 }}>{historyEvaluation.status === "descriptive_only" ? "Evaluación descriptiva; no implica validación predictiva." : "Muestra insuficiente para conclusiones. Se requieren al menos 30 partidos y aun así interpretar con cautela."}</p>
         </section>}
 
+        {historyModelScope !== "OFFICIAL" && <p style={{ color: "#9ca3af", fontSize: 11 }}>La evaluación de rendimiento mostrada en esta sección se reserva al modelo oficial; al consultar modelos experimentales se muestran sus snapshots y liquidaciones sin mezclarlos en las métricas oficiales.</p>}
         {!historyLoading && !historyError && historyRows.length === 0 && <p style={{ color: "#fbbf24" }}>No hay snapshots para esta selección. El historial comienza a guardar predicciones desde que la persistencia está activa; no reconstruye pronósticos antiguos que nunca se guardaron.</p>}
         {historyRows.map((item) => {
           const selected = selectedSnapshotId === item.id;
