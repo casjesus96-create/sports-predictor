@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from football_archive import sync_football_archive
 from football_open_data_archive import sync_openfootball_archive
+from football_open_matchday_archive import sync_open_matchday_archive
 
 
 def resolve_year_range(start_year=None, end_year=None, current_year=None):
@@ -25,8 +26,8 @@ def build_sync_markdown_summary(combined):
         "",
         f"**Overall result:** {'SUCCESS' if combined.get('success') else 'FAILED'}",
         "",
-        "| Source | Competition | Season | Status | Matches processed |",
-        "|---|---|---:|---|---:|",
+        "| Source | Competition | Season | Status | Matches processed | Latest result |",
+        "|---|---|---:|---|---:|---|",
     ]
     warnings = []
     for source in combined.get("sources", []):
@@ -61,6 +62,17 @@ def build_sync_markdown_summary(combined):
             f"{int(source.get('failed_files', 0))} failed files; "
             f"{int(source.get('unavailable_files', 0))} unavailable files.",
         ])
+
+        if source.get("attribution"):
+            lines.append(
+                f"**Attribution:** {source['attribution']} — {source.get('source_url', '')}"
+            )
+        for coverage in source.get("coverage_by_competition", []):
+            if coverage.get("latest_match_date"):
+                lines.append(
+                    f"**Latest result — {coverage.get('competition')}:** "
+                    f"{coverage['latest_match_date']}"
+                )
 
     lines.extend(["", "## Warnings and errors"])
     if warnings:
@@ -98,9 +110,14 @@ if __name__ == "__main__":
     )
     football_data_result = sync_football_archive(start_year=start_year, end_year=end_year)
     openfootball_result = sync_openfootball_archive(start_year=start_year, end_year=end_year)
+    open_matchday_result = sync_open_matchday_archive(start_year=start_year, end_year=end_year)
     combined = {
-        "success": football_data_result["success"] and openfootball_result["success"],
-        "sources": [football_data_result, openfootball_result],
+        "success": (
+            football_data_result["success"]
+            and openfootball_result["success"]
+            and open_matchday_result["success"]
+        ),
+        "sources": [football_data_result, openfootball_result, open_matchday_result],
     }
     print(combined)
     write_github_step_summary(combined)
