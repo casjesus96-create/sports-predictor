@@ -72,3 +72,73 @@ def test_archive_sync_reports_available_season_with_zero_matches(monkeypatch):
     assert result["season_results"][0]["status"] == "available"
     assert result["season_results"][0]["matches"] == 0
     assert result["coverage_by_competition"][0]["seasons_with_zero_matches"] == 1
+
+
+def test_sync_report_lists_each_competition_and_distinguishes_404_from_failure(tmp_path):
+    from sync_football_archive import build_sync_markdown_summary, write_github_step_summary
+
+    combined = {
+        "success": True,
+        "sources": [{
+            "source": "openfootball",
+            "downloaded": 12,
+            "inserted_or_updated": 12,
+            "failed_files": 0,
+            "unavailable_files": 1,
+            "season_results": [
+                {"competition": "CL", "season": "2025", "status": "available", "matches": 12},
+                {"competition": "CL", "season": "2026", "status": "unavailable", "matches": 0},
+            ],
+            "errors": [],
+        }],
+    }
+
+    report = build_sync_markdown_summary(combined)
+    assert "| CL | 2025 | Available | 12 |" in report
+    assert "Not published / unavailable (404)" in report
+    assert "not treated as a download error" in report
+    assert "Overall result:** SUCCESS" in report
+
+    summary_path = tmp_path / "summary.md"
+    assert write_github_step_summary(combined, str(summary_path)) is True
+    assert summary_path.read_text(encoding="utf-8") == report
+
+
+def test_sync_report_marks_zero_match_source_file_as_warning():
+    from sync_football_archive import build_sync_markdown_summary
+
+    report = build_sync_markdown_summary({
+        "success": True,
+        "sources": [{
+            "source": "football-data.co.uk",
+            "season_results": [{
+                "competition": "PL", "season": "2627",
+                "status": "available", "matches": 0,
+            }],
+        }],
+    })
+
+    assert "Available, zero matches" in report
+    assert "contains no completed matches" in report
+
+
+def test_sync_report_marks_import_failure_clearly():
+    from sync_football_archive import build_sync_markdown_summary
+
+    report = build_sync_markdown_summary({
+        "success": False,
+        "sources": [{
+            "source": "openfootball",
+            "failed_files": 1,
+            "unavailable_files": 0,
+            "season_results": [{
+                "competition": "PPL", "season": "2026",
+                "status": "failed", "matches": 0,
+            }],
+            "errors": ["PPL/2026: network error"],
+        }],
+    })
+
+    assert "Overall result:** FAILED" in report
+    assert "FAILED" in report
+    assert "Import error: PPL/2026: network error" in report
