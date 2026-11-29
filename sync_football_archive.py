@@ -74,7 +74,7 @@ def build_sync_markdown_summary(combined):
         for error in source.get("errors", [])
     ]
     if errors:
-        lines.extend(f"- **Import error:** {error}" for error in errors)
+        lines.extend(f"- Import error: **{error}**" for error in errors)
     if not combined.get("success"):
         lines.append("- One or more source imports failed. Review the workflow logs before considering the archive current.")
     lines.append("")
