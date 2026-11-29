@@ -200,7 +200,7 @@ def test_history_can_separate_experimental_and_all_model_snapshots(monkeypatch):
         def neq(self, field, value):
             self.filters.append(("neq", field, value))
             return self
-        def execute(self): return SimpleNamespace(data=[])
+        def execute(self): return SimpleNamespace(data=[], count=0)
 
     query = FakeQuery()
     class FakeClient:
@@ -235,7 +235,7 @@ def test_history_applies_team_and_inclusive_calendar_date_filters(monkeypatch):
     class FakeQuery:
         def __init__(self):
             self.filters = []
-        def select(self, value): return self
+        def select(self, value, count=None): return self
         def order(self, field, desc=False): return self
         def limit(self, value): return self
         def eq(self, field, value):
