@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import random
+from datetime import date, timedelta
 from collections import defaultdict
 from fastapi import APIRouter, HTTPException, Query
 
@@ -182,6 +183,8 @@ def football_evaluation(
 ):
     """Read settled football snapshots only; does not change predictions."""
     try:
+        if date_from and date_to and date_from > date_to:
+            raise HTTPException(status_code=422, detail="La fecha inicial no puede ser posterior a la fecha final.")
         query = (
             get_supabase_client().table("football_prediction_snapshots")
             .select("provider_match_id,competition_code,model_version,kickoff_at,home_probability,draw_probability,away_probability,actual_home_score,actual_away_score,actual_outcome,result_status,settled_at")
@@ -219,6 +222,8 @@ def football_prediction_history(
     result_status: str | None = Query(None, alias="status", pattern="^(PENDING|SETTLED|CANCELLED)$"),
     model_version: str | None = Query(None, min_length=3, max_length=80),
     model_scope: str = Query("OFFICIAL", pattern="^(OFFICIAL|EXPERIMENTAL|ALL)$"),
+    date_from: date | None = Query(None, alias="dateFrom"),
+    date_to: date | None = Query(None, alias="dateTo"),
     limit: int = Query(200, ge=1, le=500),
 ):
     """Return immutable football snapshots with an explicit competition/model scope."""
@@ -240,6 +245,11 @@ def football_prediction_history(
             query = query.eq("competition_code", competition.upper())
         if result_status:
             query = query.eq("result_status", result_status.upper())
+        if date_from:
+            query = query.gte("kickoff_at", date_from.isoformat())
+        if date_to:
+            # Exclusive upper bound includes every kickoff on the selected final day.
+            query = query.lt("kickoff_at", (date_to + timedelta(days=1)).isoformat())
         if model_version:
             query = query.eq("model_version", model_version)
         elif model_scope == "OFFICIAL":
@@ -262,6 +272,8 @@ def football_prediction_history(
                 "status": result_status.upper() if result_status else None,
                 "model_version": model_version,
                 "model_scope": model_scope if not model_version else "VERSION",
+                "date_from": date_from.isoformat() if date_from else None,
+                "date_to": date_to.isoformat() if date_to else None,
             },
             "snapshots": rows,
             "source": "football_prediction_snapshots",
