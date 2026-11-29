@@ -80,12 +80,13 @@ def test_parser_reuses_legacy_openfootball_source_key_for_same_match():
 
 
 
-def test_major_league_refresh_reuses_existing_football_data_source_key():
+@pytest.mark.parametrize("competition", ["PL", "PD", "SA", "BL1", "FL1"])
+def test_major_league_refresh_reuses_existing_football_data_source_key(competition):
     from football_archive import build_match_payload
 
     refreshed = parse_open_matchday_results(
         HEADER + "14,2026-11-28,16:30,Man United,Chelsea,2,1,H,espn\\n",
-        "PL",
+        competition,
         2026,
     )
     existing = build_match_payload(
@@ -96,7 +97,7 @@ def test_major_league_refresh_reuses_existing_football_data_source_key():
             "FTHG": "2",
             "FTAG": "1",
         },
-        "PL",
+        competition,
         "2627",
     )
 
