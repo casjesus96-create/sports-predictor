@@ -142,3 +142,33 @@ def test_sync_report_marks_import_failure_clearly():
     assert "Overall result:** FAILED" in report
     assert "FAILED" in report
     assert "Import error: PPL/2026: network error" in report
+
+
+def test_sync_report_shows_open_matchday_attribution_and_latest_result():
+    from sync_football_archive import build_sync_markdown_summary
+
+    report = build_sync_markdown_summary({
+        "success": True,
+        "sources": [{
+            "source": "open-matchday",
+            "downloaded": 10,
+            "inserted_or_updated": 10,
+            "failed_files": 0,
+            "unavailable_files": 0,
+            "attribution": "open-matchday (personal, non-commercial use; attribution required)",
+            "source_url": "https://github.com/oladeeayo/open-matchday",
+            "season_results": [{
+                "competition": "DED", "season": "2026",
+                "status": "available", "matches": 10,
+                "latest_match_date": "2026-11-29",
+            }],
+            "coverage_by_competition": [{
+                "competition": "DED", "latest_match_date": "2026-11-29",
+            }],
+            "errors": [],
+        }],
+    })
+
+    assert "| open-matchday | DED | 2026 | Available | 10 | 2026-11-29 |" in report
+    assert "personal, non-commercial use" in report
+    assert "Latest result — DED: 2026-11-29" in report
