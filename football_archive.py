@@ -1124,57 +1124,135 @@ def _summarize_season_results(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+# These competitions store the start year (YYYY) in legacy Openfootball
+# imports, while the comparison UI uses the canonical European YYZZ season.
+_CALENDAR_YEAR_ARCHIVE_COMPETITIONS = {"PPL", "DED", "CL", "BSA"}
+_SEASON_COMPARISON_SELECT = (
+    "source_key,source,season,match_date,home_team_key,away_team_key,"
+    "home_score,away_score"
+)
+
+
+def _season_start_year(value: str) -> int:
+    raw = str(value).strip()
+    number = int(raw)
+    if 1900 <= number <= 2100:
+        return number
+    if len(raw) != 4:
+        raise ValueError("Invalid season")
+    start_short = int(raw[:2])
+    return 2000 + start_short if start_short < 90 else 1900 + start_short
+
+
+def _canonical_season_code(value: str) -> str:
+    start_year = _season_start_year(value)
+    return f"{start_year % 100:02d}{(start_year + 1) % 100:02d}"
+
+
+def _stored_season_variants(competition_code: str, canonical_season: str) -> list[str]:
+    start_year = _season_start_year(canonical_season)
+    variants = [canonical_season]
+    if competition_code in _CALENDAR_YEAR_ARCHIVE_COMPETITIONS:
+        variants.append(str(start_year))
+    return list(dict.fromkeys(variants))
+
+
+def _deduplicate_comparison_rows(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int, int]:
+    """Collapse exact cross-source copies; exclude conflicting identities from metrics."""
+    grouped: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for index, row in enumerate(rows):
+        identity_parts = (
+            row.get("match_date"), row.get("home_team_key"), row.get("away_team_key")
+        )
+        if not all(identity_parts):
+            identity = ("unresolved", row.get("source_key") or index)
+        else:
+            identity = identity_parts
+        grouped.setdefault(identity, []).append(row)
+
+    source_priority = {
+        "open-matchday": 0, "football-data.co.uk": 1,
+        "openfootball": 2, "APP_FINALIZED": 3,
+    }
+    unique_rows = []
+    duplicate_rows_removed = 0
+    conflicting_match_groups = 0
+    for group in grouped.values():
+        score_pairs = {
+            (row.get("home_score"), row.get("away_score")) for row in group
+        }
+        if len(score_pairs) > 1:
+            conflicting_match_groups += 1
+            continue
+        chosen = min(
+            group,
+            key=lambda row: (
+                source_priority.get(str(row.get("source") or ""), 9),
+                str(row.get("source_key") or ""),
+            ),
+        )
+        unique_rows.append(chosen)
+        duplicate_rows_removed += len(group) - 1
+    return unique_rows, duplicate_rows_removed, conflicting_match_groups
+
+
 @router.get("/season-comparison")
 def archive_season_comparison(
     competition: str = Query(...),
     season: str = Query(..., min_length=4, max_length=4),
 ):
-    """Compare one archived season across leagues and adjacent seasons in one league."""
+    """Compare canonical seasons across competitions, without cross-source duplicates."""
     code = competition.strip().upper()
     selected_season = season.strip()
     if code not in ARCHIVE_COMPETITIONS:
         raise HTTPException(status_code=400, detail=f"Competición no admitida. Usa: {', '.join(ARCHIVE_COMPETITIONS)}.")
     if not selected_season.isdigit():
         raise HTTPException(status_code=400, detail="La temporada debe usar el código de cuatro dígitos, por ejemplo 2526.")
-
-    season_number = int(selected_season)
-    if 1900 <= season_number <= 2100:
-        # Calendar-year competitions such as Brasileirão store YYYY.
-        season_codes = [str(season_number + offset) for offset in (-1, 0, 1)]
-    else:
-        # European seasons retain the existing YYZZ convention (e.g. 2526).
-        start_short = int(selected_season[:2])
-        start_year = 2000 + start_short if start_short < 90 else 1900 + start_short
-        season_codes = [
-            f"{(start_year + offset) % 100:02d}{(start_year + offset + 1) % 100:02d}"
-            for offset in (-1, 0, 1)
-        ]
-    client = _client_or_503()
     try:
-        def read_sample(competition_code: str, season_code: str) -> list[dict[str, Any]]:
+        canonical_selected_season = _canonical_season_code(selected_season)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="La temporada debe ser un año o un código YYZZ válido.")
+
+    start_year = _season_start_year(canonical_selected_season)
+    season_codes = [
+        f"{(start_year + offset) % 100:02d}{(start_year + offset + 1) % 100:02d}"
+        for offset in (-1, 0, 1)
+    ]
+    client = _client_or_503()
+    comparison_audit = {
+        "duplicate_rows_removed": 0,
+        "conflicting_match_groups_excluded": 0,
+    }
+    try:
+        def read_sample(competition_code: str, canonical_season: str) -> list[dict[str, Any]]:
+            stored_seasons = _stored_season_variants(competition_code, canonical_season)
             result = client.table("football_match_archive").select(
-                "match_date,home_score,away_score"
-            ).eq("competition_code", competition_code).eq(
-                "season", season_code
-            ).order("match_date").limit(1000).execute()
-            return [
+                _SEASON_COMPARISON_SELECT
+            ).eq("competition_code", competition_code).in_(
+                "season", stored_seasons
+            ).order("match_date").limit(5000).execute()
+            raw_rows = [
                 row for row in (result.data or [])
                 if row.get("home_score") is not None and row.get("away_score") is not None
             ]
+            unique, removed, conflicts = _deduplicate_comparison_rows(raw_rows)
+            comparison_audit["duplicate_rows_removed"] += removed
+            comparison_audit["conflicting_match_groups_excluded"] += conflicts
+            return unique
 
         cross_competition = []
         for competition_code, config in ARCHIVE_COMPETITIONS.items():
-            rows = read_sample(competition_code, selected_season)
+            rows = read_sample(competition_code, canonical_selected_season)
             cross_competition.append({
                 "competition": competition_code, "competition_name": config["name"],
-                "season": selected_season, **_summarize_season_results(rows),
+                "season": canonical_selected_season, **_summarize_season_results(rows),
             })
         season_trend = []
-        for season_code in season_codes:
-            rows = read_sample(code, season_code)
+        for trend_season in season_codes:
+            rows = read_sample(code, trend_season)
             season_trend.append({
                 "competition": code, "competition_name": ARCHIVE_COMPETITIONS[code]["name"],
-                "season": season_code, **_summarize_season_results(rows),
+                "season": trend_season, **_summarize_season_results(rows),
             })
     except Exception as exc:
         logger.exception("Could not compare archived football seasons and competitions")
@@ -1183,11 +1261,12 @@ def archive_season_comparison(
     return {
         "success": True, "selected_competition": code,
         "selected_competition_name": ARCHIVE_COMPETITIONS[code]["name"],
-        "selected_season": selected_season,
+        "selected_season": canonical_selected_season,
         "cross_competition": cross_competition, "season_trend": season_trend,
+        "comparison_audit": comparison_audit,
         "source": "Sports Predictor · Supabase archive", "provider_calls": 0,
         "model_changed": False,
-        "interpretation": "Comparaciones descriptivas de resultados históricos completos; las frecuencias no son probabilidades futuras ni recomendaciones de apuesta.",
+        "interpretation": "Comparaciones descriptivas de resultados históricos completos; frecuencias no equivalen a probabilidades futuras. Copias exactas entre fuentes se cuentan una vez; conflictos de marcador se excluyen y se reportan.",
     }
 
 
