@@ -142,7 +142,7 @@ def test_history_defaults_to_official_model_and_supports_all_competitions(monkey
             self.orders = []
             self.selected = None
             self.limit_value = None
-        def select(self, value):
+        def select(self, value, count=None):
             self.selected = value
             return self
         def order(self, field, desc=False):
@@ -161,7 +161,7 @@ def test_history_defaults_to_official_model_and_supports_all_competitions(monkey
             self.filters.append(("or", value))
             return self
         def execute(self):
-            return SimpleNamespace(data=[{"id": "snapshot-1"}])
+            return SimpleNamespace(data=[{"id": "snapshot-1"}], count=1)
 
     query = FakeQuery()
     class FakeClient:
@@ -172,7 +172,8 @@ def test_history_defaults_to_official_model_and_supports_all_competitions(monkey
     monkeypatch.setattr(api, "get_supabase_client", lambda: FakeClient())
     result = api.football_prediction_history(
         competition=None, team=None, result_status=None,
-        model_version=None, model_scope="OFFICIAL", limit=500,
+        model_version=None, model_scope="OFFICIAL",
+        date_from=None, date_to=None, limit=500,
     )
 
     assert result["count"] == 1
@@ -190,7 +191,7 @@ def test_history_can_separate_experimental_and_all_model_snapshots(monkeypatch):
     class FakeQuery:
         def __init__(self):
             self.filters = []
-        def select(self, value): return self
+        def select(self, value, count=None): return self
         def order(self, field, desc=False): return self
         def limit(self, value): return self
         def eq(self, field, value):
@@ -199,7 +200,7 @@ def test_history_can_separate_experimental_and_all_model_snapshots(monkeypatch):
         def neq(self, field, value):
             self.filters.append(("neq", field, value))
             return self
-        def execute(self): return SimpleNamespace(data=[])
+        def execute(self): return SimpleNamespace(data=[], count=0)
 
     query = FakeQuery()
     class FakeClient:
@@ -208,7 +209,8 @@ def test_history_can_separate_experimental_and_all_model_snapshots(monkeypatch):
     monkeypatch.setattr(api, "get_supabase_client", lambda: FakeClient())
     experimental = api.football_prediction_history(
         competition="pl", team=None, result_status="PENDING",
-        model_version=None, model_scope="EXPERIMENTAL", limit=200,
+        model_version=None, model_scope="EXPERIMENTAL",
+        date_from=None, date_to=None, limit=200,
     )
     assert ("neq", "model_version", api.MODEL_VERSION) in query.filters
     assert ("eq", "competition_code", "PL") in query.filters
@@ -218,7 +220,73 @@ def test_history_can_separate_experimental_and_all_model_snapshots(monkeypatch):
     query.filters.clear()
     all_models = api.football_prediction_history(
         competition=None, team=None, result_status=None,
-        model_version=None, model_scope="ALL", limit=200,
+        model_version=None, model_scope="ALL",
+        date_from=None, date_to=None, limit=200,
     )
     assert not any(item[1] == "model_version" for item in query.filters)
     assert all_models["filters"]["model_scope"] == "ALL"
+
+
+def test_history_applies_team_and_inclusive_calendar_date_filters(monkeypatch):
+    from datetime import date
+    from types import SimpleNamespace
+    import football_evaluation_api as api
+
+    class FakeQuery:
+        def __init__(self):
+            self.filters = []
+        def select(self, value, count=None): return self
+        def order(self, field, desc=False): return self
+        def limit(self, value): return self
+        def eq(self, field, value):
+            self.filters.append(("eq", field, value))
+            return self
+        def neq(self, field, value):
+            self.filters.append(("neq", field, value))
+            return self
+        def gte(self, field, value):
+            self.filters.append(("gte", field, value))
+            return self
+        def lt(self, field, value):
+            self.filters.append(("lt", field, value))
+            return self
+        def or_(self, value):
+            self.filters.append(("or", value))
+            return self
+        def execute(self):
+            return SimpleNamespace(data=[{"id": "matching-snapshot"}], count=1)
+
+    query = FakeQuery()
+    class FakeClient:
+        def table(self, name):
+            assert name == "football_prediction_snapshots"
+            return query
+
+    monkeypatch.setattr(api, "get_supabase_client", lambda: FakeClient())
+    result = api.football_prediction_history(
+        competition="PL", team="Liverpool", result_status="SETTLED",
+        model_version=None, model_scope="OFFICIAL",
+        date_from=date(2026, 11, 1), date_to=date(2026, 11, 29), limit=500,
+    )
+
+    assert result["count"] == 1
+    assert ("gte", "kickoff_at", "2026-11-01") in query.filters
+    assert ("lt", "kickoff_at", "2026-11-30") in query.filters
+    assert any(item[0] == "or" and "Liverpool" in item[1] for item in query.filters)
+    assert result["filters"]["date_from"] == "2026-11-01"
+    assert result["filters"]["date_to"] == "2026-11-29"
+
+
+def test_history_rejects_reversed_date_range():
+    from datetime import date
+    import pytest
+    from fastapi import HTTPException
+    import football_evaluation_api as api
+
+    with pytest.raises(HTTPException) as error:
+        api.football_prediction_history(
+            competition=None, team=None, result_status=None,
+            model_version=None, model_scope="OFFICIAL",
+            date_from=date(2026, 11, 30), date_to=date(2026, 11, 1), limit=200,
+        )
+    assert error.value.status_code == 422

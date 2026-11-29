@@ -2286,12 +2286,16 @@ export default function FootballApp() {
   const [backtestError, setBacktestError] = useState("");
   const [includeExternalH2h, setIncludeExternalH2h] = useState(false);
   const [historyRows, setHistoryRows] = useState<any[]>([]);
+  const [historyCount, setHistoryCount] = useState(0);
   const [historyEvaluation, setHistoryEvaluation] = useState<any>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [historyStatus, setHistoryStatus] = useState<"ALL" | "PENDING" | "SETTLED">("ALL");
   const [historyCompetition, setHistoryCompetition] = useState("ALL");
   const [historyModelScope, setHistoryModelScope] = useState<"OFFICIAL" | "EXPERIMENTAL" | "ALL">("OFFICIAL");
+  const [historyTeamSearch, setHistoryTeamSearch] = useState("");
+  const [historyDateFrom, setHistoryDateFrom] = useState("");
+  const [historyDateTo, setHistoryDateTo] = useState("");
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
   const [crossLeagueComparison, setCrossLeagueComparison] = useState<any>(null);
   const [crossLeagueSeasons, setCrossLeagueSeasons] = useState<any>(null);
@@ -2395,12 +2399,18 @@ export default function FootballApp() {
     statusFilter: "ALL" | "PENDING" | "SETTLED" = historyStatus,
     competitionFilter: string = historyCompetition,
     modelScope: "OFFICIAL" | "EXPERIMENTAL" | "ALL" = historyModelScope,
+    teamFilter: string = historyTeamSearch,
+    dateFromFilter: string = historyDateFrom,
+    dateToFilter: string = historyDateTo,
   ) {
     setHistoryLoading(true); setHistoryError(""); setView("history");
     try {
       const params = new URLSearchParams({ limit: "500", model_scope: modelScope });
       if (competitionFilter !== "ALL") params.set("competition", competitionFilter);
       if (statusFilter !== "ALL") params.set("status", statusFilter);
+      if (teamFilter.trim()) params.set("team", teamFilter.trim());
+      if (dateFromFilter) params.set("dateFrom", dateFromFilter);
+      if (dateToFilter) params.set("dateTo", dateToFilter);
       const evaluationParams = new URLSearchParams();
       if (competitionFilter !== "ALL") evaluationParams.set("competition", competitionFilter);
       const [response, evaluationResponse] = await Promise.all([
@@ -2412,6 +2422,7 @@ export default function FootballApp() {
       if (!response.ok) throw new Error(body.detail || "No se pudo consultar el historial guardado.");
       if (!evaluationResponse.ok) throw new Error(evaluationBody.detail || "No se pudo calcular el rendimiento histórico.");
       setHistoryRows(body.snapshots || []);
+      setHistoryCount(Number(body.count ?? (body.snapshots || []).length));
       setHistoryEvaluation(evaluationBody);
       setSelectedSnapshotId(null);
     } catch (err: unknown) {
@@ -2603,8 +2614,25 @@ export default function FootballApp() {
             </select>
           </label>
           {(["ALL", "PENDING", "SETTLED"] as const).map((status) => <button key={status} type="button" onClick={() => { setHistoryStatus(status); loadHistory(status); }} style={{ ...buttonStyle, background: historyStatus === status ? "#0f766e" : "#1f2937" }}>{status === "ALL" ? "Todos" : status === "PENDING" ? "Pendientes" : "Liquidados"}</button>)}
+          <button type="button" onClick={() => loadHistory(historyStatus, historyCompetition, historyModelScope)} style={buttonStyle} disabled={historyLoading}>Aplicar filtros</button>
+          <button type="button" onClick={() => { setHistoryTeamSearch(""); setHistoryDateFrom(""); setHistoryDateTo(""); loadHistory(historyStatus, historyCompetition, historyModelScope, "", "", ""); }} style={buttonStyle} disabled={historyLoading}>Limpiar búsqueda</button>
           <button type="button" onClick={() => { setView("games"); loadData("games"); }} style={{ ...buttonStyle, background: "#334155" }}>Volver a partidos</button>
         </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: 8, margin: "8px 0 12px" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, color: "#cbd5e1", fontSize: 11 }}>
+            Buscar equipo (local o visitante)
+            <input aria-label="Buscar equipo en el historial" type="search" value={historyTeamSearch} onChange={event => setHistoryTeamSearch(event.target.value)} placeholder="Nombre del equipo" style={{ minHeight: 38, minWidth: 0, padding: 7, borderRadius: 7, border: "1px solid #475569", background: "#111827", color: "#f9fafb" }} />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, color: "#cbd5e1", fontSize: 11 }}>
+            Desde
+            <input aria-label="Fecha inicial del historial" type="date" value={historyDateFrom} max={historyDateTo || undefined} onChange={event => setHistoryDateFrom(event.target.value)} style={{ minHeight: 38, minWidth: 0, padding: 7, borderRadius: 7, border: "1px solid #475569", background: "#111827", color: "#f9fafb" }} />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, color: "#cbd5e1", fontSize: 11 }}>
+            Hasta
+            <input aria-label="Fecha final del historial" type="date" value={historyDateTo} min={historyDateFrom || undefined} onChange={event => setHistoryDateTo(event.target.value)} style={{ minHeight: 38, minWidth: 0, padding: 7, borderRadius: 7, border: "1px solid #475569", background: "#111827", color: "#f9fafb" }} />
+          </label>
+        </div>
+        <p aria-live="polite" style={{ color: "#9ca3af", fontSize: 11, margin: "0 0 10px" }}>Coincidencias totales: {historyCount} · se muestran hasta 500 registros, ordenados del más reciente al más antiguo.</p>
         {historyError && <p role="alert" style={{ color: "#fecaca" }}>{historyError}</p>}
         {crossLeagueError && <p role="alert" style={{ color: "#fecaca" }}>{crossLeagueError}</p>}
         {crossLeagueComparison && crossLeagueSeasons && <section style={{ margin: "12px 0", padding: 12, borderRadius: 8, background: "#172033" }}>
@@ -2647,7 +2675,8 @@ export default function FootballApp() {
           <p style={{ color: "#9ca3af", fontSize: 11, marginBottom: 0 }}>Sesgo = probabilidad media pronosticada menos frecuencia observada. Los intervalos agrupados por fecha describen incertidumbre; no prueban causalidad ni justifican recalibración. No se modifican las predicciones oficiales.</p>
         </section>}
         {historyEvaluation && historyModelScope === "OFFICIAL" && <section style={{ margin: "12px 0", padding: 11, borderRadius: 8, background: "#172033" }}>
-          <strong>Rendimiento del modelo oficial · {historyEvaluation.sample_size ?? 0} partidos liquidados</strong>
+          <strong>Rendimiento global del modelo oficial · {historyEvaluation.sample_size ?? 0} partidos liquidados</strong>
+          <p style={{ color: "#9ca3af", fontSize: 11, margin: "4px 0 0" }}>Estas métricas globales no se recalculan con la búsqueda por equipo ni con el intervalo de fechas; los filtros sí se aplican a la lista de snapshots.</p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 112px), 1fr))", gap: 8, marginTop: 8 }}>
             <div>Accuracy <strong>{percent(historyEvaluation.metrics?.accuracy)}</strong></div>
             <div>Brier <strong>{typeof historyEvaluation.metrics?.brier_score === "number" ? historyEvaluation.metrics.brier_score.toFixed(4) : "—"}</strong></div>
