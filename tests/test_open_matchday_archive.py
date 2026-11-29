@@ -85,7 +85,7 @@ def test_major_league_refresh_reuses_existing_football_data_source_key(competiti
     from football_archive import build_match_payload
 
     refreshed = parse_open_matchday_results(
-        HEADER + "14,2026-11-28,16:30,Man United,Chelsea,2,1,H,espn\\n",
+        HEADER + "14,2026-11-28,16:30,Man United,Chelsea,2,1,H,espn\n",
         competition,
         2026,
     )
