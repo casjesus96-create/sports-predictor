@@ -642,25 +642,37 @@ def test_season_summary_reports_descriptive_metrics_and_empty_values():
     assert empty["average_total_goals"] is None
 
 
-def test_season_comparison_queries_selected_season_across_leagues_and_adjacent_seasons(monkeypatch):
+def test_season_comparison_normalizes_calendar_year_competitions_and_reports_dedup(monkeypatch):
     import football_archive
 
     captured = []
     class Query:
         def __init__(self):
-            self.filters = {}
+            self.competition = None
+            self.seasons = None
         def select(self, *_args, **_kwargs): return self
         def eq(self, column, value):
-            self.filters[column] = value
+            if column == "competition_code":
+                self.competition = value
+            return self
+        def in_(self, column, values):
+            assert column == "season"
+            self.seasons = list(values)
             return self
         def order(self, *_args, **_kwargs): return self
         def limit(self, value):
-            assert value == 1000
+            assert value == 5000
             return self
         def execute(self):
-            captured.append((self.filters["competition_code"], self.filters["season"]))
-            row = {"match_date": "2025-08-10", "home_score": 2, "away_score": 0}
-            return type("Result", (), {"data": [row]})()
+            captured.append((self.competition, self.seasons))
+            if self.competition == "DED" and "2026" in self.seasons:
+                rows = [
+                    {"source_key": "old", "source": "openfootball", "match_date": "2026-08-10", "home_team_key": "ajax", "away_team_key": "psv", "home_score": 2, "away_score": 1},
+                    {"source_key": "new", "source": "open-matchday", "match_date": "2026-08-10", "home_team_key": "ajax", "away_team_key": "psv", "home_score": 2, "away_score": 1},
+                ]
+            else:
+                rows = []
+            return type("Result", (), {"data": rows})()
 
     class Client:
         def table(self, name):
@@ -668,15 +680,42 @@ def test_season_comparison_queries_selected_season_across_leagues_and_adjacent_s
             return Query()
 
     monkeypatch.setattr(football_archive, "_client_or_503", lambda: Client())
-    result = football_archive.archive_season_comparison(competition="PL", season="2526")
-    assert result["provider_calls"] == 0
-    assert result["model_changed"] is False
+    result = football_archive.archive_season_comparison(competition="PL", season="2627")
+
+    assert result["selected_season"] == "2627"
     assert len(result["cross_competition"]) == 9
-    assert [item["season"] for item in result["season_trend"]] == ["2425", "2526", "2627"]
-    assert ("PL", "2526") in captured
-    assert ("PL", "2425") in captured
-    assert ("PL", "2627") in captured
-    assert len(captured) == 12
+    assert [item["season"] for item in result["season_trend"]] == ["2526", "2627", "2728"]
+    assert ("DED", ["2627", "2026"]) in captured
+    assert ("PL", ["2627"]) in captured
+    assert result["comparison_audit"]["duplicate_rows_removed"] == 1
+    assert result["comparison_audit"]["conflicting_match_groups_excluded"] == 0
+
+
+def test_season_comparison_excludes_conflicting_scores_from_metrics():
+    from football_archive import _deduplicate_comparison_rows
+
+    rows = [
+        {"source_key": "a", "source": "football-data.co.uk", "match_date": "2026-08-10", "home_team_key": "ajax", "away_team_key": "psv", "home_score": 2, "away_score": 1},
+        {"source_key": "b", "source": "open-matchday", "match_date": "2026-08-10", "home_team_key": "ajax", "away_team_key": "psv", "home_score": 1, "away_score": 1},
+        {"source_key": "c", "source": "open-matchday", "match_date": "2026-08-11", "home_team_key": "feyenoord", "away_team_key": "az", "home_score": 3, "away_score": 0},
+    ]
+    unique, duplicates, conflicts = _deduplicate_comparison_rows(rows)
+    assert len(unique) == 1
+    assert unique[0]["source_key"] == "c"
+    assert duplicates == 0
+    assert conflicts == 1
+
+
+def test_season_helpers_map_yyzz_and_calendar_year_to_same_season():
+    from football_archive import (
+        _canonical_season_code, _stored_season_variants,
+    )
+
+    assert _canonical_season_code("2026") == "2627"
+    assert _canonical_season_code("2627") == "2627"
+    assert _stored_season_variants("PPL", "2627") == ["2627", "2026"]
+    assert _stored_season_variants("BSA", "2627") == ["2627", "2026"]
+    assert _stored_season_variants("PL", "2627") == ["2627"]
 
 
 def test_archive_research_backtest_uses_only_owned_archive_and_excludes_same_day(monkeypatch):
