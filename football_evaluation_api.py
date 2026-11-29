@@ -227,6 +227,8 @@ def football_prediction_history(
     limit: int = Query(200, ge=1, le=500),
 ):
     """Return immutable football snapshots with an explicit competition/model scope."""
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="La fecha inicial no puede ser posterior a la fecha final.")
     try:
         query = (
             get_supabase_client().table("football_prediction_snapshots")
