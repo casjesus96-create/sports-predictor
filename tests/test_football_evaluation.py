@@ -172,7 +172,8 @@ def test_history_defaults_to_official_model_and_supports_all_competitions(monkey
     monkeypatch.setattr(api, "get_supabase_client", lambda: FakeClient())
     result = api.football_prediction_history(
         competition=None, team=None, result_status=None,
-        model_version=None, model_scope="OFFICIAL", limit=500,
+        model_version=None, model_scope="OFFICIAL",
+        date_from=None, date_to=None, limit=500,
     )
 
     assert result["count"] == 1
@@ -208,7 +209,8 @@ def test_history_can_separate_experimental_and_all_model_snapshots(monkeypatch):
     monkeypatch.setattr(api, "get_supabase_client", lambda: FakeClient())
     experimental = api.football_prediction_history(
         competition="pl", team=None, result_status="PENDING",
-        model_version=None, model_scope="EXPERIMENTAL", limit=200,
+        model_version=None, model_scope="EXPERIMENTAL",
+        date_from=None, date_to=None, limit=200,
     )
     assert ("neq", "model_version", api.MODEL_VERSION) in query.filters
     assert ("eq", "competition_code", "PL") in query.filters
@@ -218,7 +220,8 @@ def test_history_can_separate_experimental_and_all_model_snapshots(monkeypatch):
     query.filters.clear()
     all_models = api.football_prediction_history(
         competition=None, team=None, result_status=None,
-        model_version=None, model_scope="ALL", limit=200,
+        model_version=None, model_scope="ALL",
+        date_from=None, date_to=None, limit=200,
     )
     assert not any(item[1] == "model_version" for item in query.filters)
     assert all_models["filters"]["model_scope"] == "ALL"
