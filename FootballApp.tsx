@@ -2286,6 +2286,7 @@ export default function FootballApp() {
   const [backtestError, setBacktestError] = useState("");
   const [includeExternalH2h, setIncludeExternalH2h] = useState(false);
   const [historyRows, setHistoryRows] = useState<any[]>([]);
+  const [historyCount, setHistoryCount] = useState(0);
   const [historyEvaluation, setHistoryEvaluation] = useState<any>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
@@ -2421,6 +2422,7 @@ export default function FootballApp() {
       if (!response.ok) throw new Error(body.detail || "No se pudo consultar el historial guardado.");
       if (!evaluationResponse.ok) throw new Error(evaluationBody.detail || "No se pudo calcular el rendimiento histórico.");
       setHistoryRows(body.snapshots || []);
+      setHistoryCount(Number(body.count ?? (body.snapshots || []).length));
       setHistoryEvaluation(evaluationBody);
       setSelectedSnapshotId(null);
     } catch (err: unknown) {
@@ -2630,7 +2632,7 @@ export default function FootballApp() {
             <input aria-label="Fecha final del historial" type="date" value={historyDateTo} min={historyDateFrom || undefined} onChange={event => setHistoryDateTo(event.target.value)} style={{ minHeight: 38, minWidth: 0, padding: 7, borderRadius: 7, border: "1px solid #475569", background: "#111827", color: "#f9fafb" }} />
           </label>
         </div>
-        <p aria-live="polite" style={{ color: "#9ca3af", fontSize: 11, margin: "0 0 10px" }}>Registros coincidentes cargados: {historyRows.length} · máximo consultado: 500. Los filtros se combinan entre sí.</p>
+        <p aria-live="polite" style={{ color: "#9ca3af", fontSize: 11, margin: "0 0 10px" }}>Coincidencias totales: {historyCount} · se muestran hasta 500 registros, ordenados del más reciente al más antiguo.</p>
         {historyError && <p role="alert" style={{ color: "#fecaca" }}>{historyError}</p>}
         {crossLeagueError && <p role="alert" style={{ color: "#fecaca" }}>{crossLeagueError}</p>}
         {crossLeagueComparison && crossLeagueSeasons && <section style={{ margin: "12px 0", padding: 12, borderRadius: 8, background: "#172033" }}>
