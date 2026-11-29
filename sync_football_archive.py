@@ -71,8 +71,8 @@ def build_sync_markdown_summary(combined):
         for coverage in source.get("coverage_by_competition", []):
             if coverage.get("latest_match_date"):
                 lines.append(
-                    f"**Latest result — {coverage.get('competition')}:** "
-                    f"{coverage['latest_match_date']}"
+                    f"**Latest result — {coverage.get('competition')}: "
+                    f"{coverage['latest_match_date']}**"
                 )
 
     lines.extend(["", "## Warnings and errors"])
