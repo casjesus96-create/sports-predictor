@@ -2675,7 +2675,8 @@ export default function FootballApp() {
           <p style={{ color: "#9ca3af", fontSize: 11, marginBottom: 0 }}>Sesgo = probabilidad media pronosticada menos frecuencia observada. Los intervalos agrupados por fecha describen incertidumbre; no prueban causalidad ni justifican recalibración. No se modifican las predicciones oficiales.</p>
         </section>}
         {historyEvaluation && historyModelScope === "OFFICIAL" && <section style={{ margin: "12px 0", padding: 11, borderRadius: 8, background: "#172033" }}>
-          <strong>Rendimiento del modelo oficial · {historyEvaluation.sample_size ?? 0} partidos liquidados</strong>
+          <strong>Rendimiento global del modelo oficial · {historyEvaluation.sample_size ?? 0} partidos liquidados</strong>
+          <p style={{ color: "#9ca3af", fontSize: 11, margin: "4px 0 0" }}>Estas métricas globales no se recalculan con la búsqueda por equipo ni con el intervalo de fechas; los filtros sí se aplican a la lista de snapshots.</p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 112px), 1fr))", gap: 8, marginTop: 8 }}>
             <div>Accuracy <strong>{percent(historyEvaluation.metrics?.accuracy)}</strong></div>
             <div>Brier <strong>{typeof historyEvaluation.metrics?.brier_score === "number" ? historyEvaluation.metrics.brier_score.toFixed(4) : "—"}</strong></div>
