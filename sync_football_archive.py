@@ -52,7 +52,8 @@ def build_sync_markdown_summary(combined):
                 label = "Available"
             lines.append(
                 f"| {source_name} | {item.get('competition', '-')} | "
-                f"{item.get('season', '-')} | {label} | {int(item.get('matches', 0))} |"
+                f"{item.get('season', '-')} | {label} | {int(item.get('matches', 0))} | "
+                f"{item.get('latest_match_date') or '-'} |"
             )
 
         lines.extend([
