@@ -183,8 +183,6 @@ def football_evaluation(
 ):
     """Read settled football snapshots only; does not change predictions."""
     try:
-        if date_from and date_to and date_from > date_to:
-            raise HTTPException(status_code=422, detail="La fecha inicial no puede ser posterior a la fecha final.")
         query = (
             get_supabase_client().table("football_prediction_snapshots")
             .select("provider_match_id,competition_code,model_version,kickoff_at,home_probability,draw_probability,away_probability,actual_home_score,actual_away_score,actual_outcome,result_status,settled_at")

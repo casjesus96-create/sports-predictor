@@ -290,3 +290,28 @@ def test_history_rejects_reversed_date_range():
             date_from=date(2026, 11, 30), date_to=date(2026, 11, 1), limit=200,
         )
     assert error.value.status_code == 422
+
+
+def test_evaluation_endpoint_does_not_depend_on_history_date_filters(monkeypatch):
+    from types import SimpleNamespace
+    import football_evaluation_api as api
+
+    class FakeQuery:
+        def select(self, value): return self
+        def eq(self, field, value): return self
+        def order(self, field, desc=False): return self
+        def limit(self, value): return self
+        def execute(self): return SimpleNamespace(data=[])
+
+    class FakeClient:
+        def table(self, name):
+            assert name == "football_prediction_snapshots"
+            return FakeQuery()
+
+    monkeypatch.setattr(api, "get_supabase_client", lambda: FakeClient())
+    result = api.football_evaluation(competition=None, model_version=None, limit=2000)
+
+    assert result["success"] is True
+    assert result["read_only"] is True
+    assert result["sample_size"] == 0
+    assert result["source"] == "football_prediction_snapshots"
