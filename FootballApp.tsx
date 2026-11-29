@@ -1463,7 +1463,7 @@ function FootballArchiveBrowser() {
       </div>
       <section style={{ marginTop: 12, padding: 10, background: "#111827", borderRadius: 9 }}>
         <strong>Comparación histórica · temporadas y competiciones</strong>
-        <p style={{ color: "#94a3b8", fontSize: 11, margin: "4px 0 8px" }}>La temporada elegida se compara entre las cinco ligas del archivo y con las temporadas anterior y posterior de la liga seleccionada. Las temporadas en curso muestran solo resultados ya archivados.</p>
+        <p style={{ color: "#94a3b8", fontSize: 11, margin: "4px 0 8px" }}>La temporada elegida se compara entre las nueve competiciones del archivo y con las temporadas anterior y posterior de la competición seleccionada. Se unifican los formatos de temporada y se cuentan una sola vez los encuentros idénticos entre fuentes; las temporadas en curso muestran solo resultados ya archivados.</p>
         {comparisonError && <p role="alert" style={{ color: "#fecaca" }}>{comparisonError}</p>}
         {loadingComparison ? <p style={{ color: "#9ca3af", fontSize: 12 }}>Calculando comparaciones históricas…</p> : seasonComparison && <>
           <strong style={{ fontSize: 12 }}>Misma temporada · comparación entre ligas ({effectiveSeason})</strong>
