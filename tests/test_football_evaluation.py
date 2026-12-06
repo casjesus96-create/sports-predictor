@@ -141,15 +141,15 @@ def test_history_defaults_to_official_model_and_supports_all_competitions(monkey
             self.filters = []
             self.orders = []
             self.selected = None
-            self.limit_value = None
+            self.range_value = None
         def select(self, value, count=None):
             self.selected = value
             return self
         def order(self, field, desc=False):
             self.orders.append((field, desc))
             return self
-        def limit(self, value):
-            self.limit_value = value
+        def range(self, start, end):
+            self.range_value = (start, end)
             return self
         def eq(self, field, value):
             self.filters.append(("eq", field, value))
@@ -180,7 +180,7 @@ def test_history_defaults_to_official_model_and_supports_all_competitions(monkey
     assert result["filters"]["competition"] is None
     assert result["filters"]["model_scope"] == "OFFICIAL"
     assert ("eq", "model_version", api.MODEL_VERSION) in query.filters
-    assert query.limit_value == 500
+    assert query.range_value == (0, 499)
     assert query.orders == [("kickoff_at", True), ("created_at", True)]
 
 
@@ -193,7 +193,9 @@ def test_history_can_separate_experimental_and_all_model_snapshots(monkeypatch):
             self.filters = []
         def select(self, value, count=None): return self
         def order(self, field, desc=False): return self
-        def limit(self, value): return self
+        def range(self, start, end):
+            self.range_value = (start, end)
+            return self
         def eq(self, field, value):
             self.filters.append(("eq", field, value))
             return self
@@ -237,7 +239,9 @@ def test_history_applies_team_and_inclusive_calendar_date_filters(monkeypatch):
             self.filters = []
         def select(self, value, count=None): return self
         def order(self, field, desc=False): return self
-        def limit(self, value): return self
+        def range(self, start, end):
+            self.range_value = (start, end)
+            return self
         def eq(self, field, value):
             self.filters.append(("eq", field, value))
             return self
@@ -315,3 +319,69 @@ def test_evaluation_endpoint_does_not_depend_on_history_date_filters(monkeypatch
     assert result["read_only"] is True
     assert result["sample_size"] == 0
     assert result["source"] == "football_prediction_snapshots"
+
+
+def test_history_uses_stable_page_ranges_and_returns_navigation_metadata(monkeypatch):
+    from types import SimpleNamespace
+    import football_evaluation_api as api
+
+    class FakeQuery:
+        def __init__(self):
+            self.range_value = None
+            self.filters = []
+        def select(self, value, count=None): return self
+        def order(self, field, desc=False): return self
+        def range(self, start, end):
+            self.range_value = (start, end)
+            return self
+        def eq(self, field, value):
+            self.filters.append(("eq", field, value))
+            return self
+        def neq(self, field, value): return self
+        def execute(self):
+            return SimpleNamespace(data=[{"id": "snapshot-51"}], count=123)
+
+    query = FakeQuery()
+    class FakeClient:
+        def table(self, name): return query
+
+    monkeypatch.setattr(api, "get_supabase_client", lambda: FakeClient())
+    result = api.football_prediction_history(
+        competition=None, team=None, result_status=None,
+        model_version=None, model_scope="OFFICIAL",
+        date_from=None, date_to=None, page=2, page_size=50, limit=None,
+    )
+
+    assert query.range_value == (50, 99)
+    assert result["count"] == 123
+    assert result["pagination"] == {
+        "page": 2, "page_size": 50, "total_pages": 3,
+        "has_previous": True, "has_next": True, "start": 51, "end": 51,
+    }
+
+
+def test_history_reports_last_page_without_next_page(monkeypatch):
+    from types import SimpleNamespace
+    import football_evaluation_api as api
+
+    class FakeQuery:
+        def select(self, value, count=None): return self
+        def order(self, field, desc=False): return self
+        def range(self, start, end):
+            self.range_value = (start, end)
+            return self
+        def eq(self, field, value): return self
+        def execute(self): return SimpleNamespace(data=[{"id": "last"}], count=101)
+
+    class FakeClient:
+        def table(self, name): return FakeQuery()
+
+    monkeypatch.setattr(api, "get_supabase_client", lambda: FakeClient())
+    result = api.football_prediction_history(
+        competition=None, team=None, result_status=None,
+        model_version=None, model_scope="OFFICIAL",
+        date_from=None, date_to=None, page=3, page_size=50, limit=None,
+    )
+    assert result["pagination"]["total_pages"] == 3
+    assert result["pagination"]["has_next"] is False
+    assert result["pagination"]["has_previous"] is True
