@@ -92,6 +92,15 @@ ARCHIVE_COMPETITIONS = {
     "CL": {"name": "UEFA Champions League", "country": "Europe"},
     "BSA": {"name": "Brasileirão Série A", "country": "Brazil"},
 }
+# App-finalized provider fixtures may be added for all nine archived competitions.
+# The four Openfootball competitions share the importer's natural identity.
+APP_FINALIZED_COMPETITIONS = {
+    **COMPETITIONS,
+    "PPL": {"name": "Primeira Liga", "country": "Portugal", "timezone": "Europe/Lisbon"},
+    "DED": {"name": "Eredivisie", "country": "Netherlands", "timezone": "Europe/Amsterdam"},
+    "CL": {"name": "UEFA Champions League", "country": "Europe", "timezone": "Europe/Zurich"},
+    "BSA": {"name": "Brasileirão Série A", "country": "Brazil", "timezone": "America/Sao_Paulo"},
+}
 
 
 TEAM_ALIASES = {
@@ -395,8 +404,8 @@ def _build_app_finalized_payload(payload: AppFinalizedMatchRequest, client) -> d
     if not verify_app_finalized_verification_token(signed_values, payload.verification_token):
         raise HTTPException(status_code=403, detail="La verificación del encuentro no es válida o ha caducado por rotación de credenciales. Actualiza los partidos y vuelve a intentarlo.")
     competition = payload.competition_code.strip().upper()
-    if competition not in COMPETITIONS:
-        raise HTTPException(status_code=400, detail="La incorporación manual solo admite las cinco ligas del archivo propio.")
+    if competition not in APP_FINALIZED_COMPETITIONS:
+        raise HTTPException(status_code=400, detail="La incorporación manual no admite esta competición.")
     if payload.status.strip().upper() != "FINISHED":
         raise HTTPException(status_code=409, detail="Solo se incorporan encuentros con estado FINISHED confirmado; AWARDED y estados parciales requieren revisión.")
     try:
@@ -408,7 +417,7 @@ def _build_app_finalized_payload(payload: AppFinalizedMatchRequest, client) -> d
     if kickoff > datetime.now(timezone.utc):
         raise HTTPException(status_code=409, detail="El encuentro tiene una fecha futura; no se puede registrar como finalizado.")
     # Football-Data.co.uk dates are local competition dates, not UTC dates.
-    match_date = kickoff.astimezone(ZoneInfo(COMPETITIONS[competition]["timezone"])).date()
+    match_date = kickoff.astimezone(ZoneInfo(APP_FINALIZED_COMPETITIONS[competition]["timezone"])).date()
     if match_date.year < 1990:
         raise HTTPException(status_code=422, detail="La fecha del encuentro está fuera del rango histórico admitido.")
 
@@ -421,9 +430,21 @@ def _build_app_finalized_payload(payload: AppFinalizedMatchRequest, client) -> d
 
     home_score = payload.home_score
     away_score = payload.away_score
-    start_year = match_date.year if match_date.month >= 7 else match_date.year - 1
-    season = season_code(start_year)
-    identity = "|".join((SOURCE_NAME, competition, season, match_date.isoformat(), home_key, away_key))
+    if competition == "BSA":
+        # Brasileirão is a calendar-year competition, unlike European seasons.
+        season = str(match_date.year)
+    elif competition in {"PPL", "DED", "CL"}:
+        # The Openfootball archive stores these seasons by their start year.
+        start_year = match_date.year if match_date.month >= 7 else match_date.year - 1
+        season = str(start_year)
+    else:
+        start_year = match_date.year if match_date.month >= 7 else match_date.year - 1
+        season = season_code(start_year)
+
+    if competition in {"PPL", "DED", "CL", "BSA"}:
+        identity = "|".join(("openfootball", competition, season, match_date.isoformat(), home_key, away_key))
+    else:
+        identity = "|".join((SOURCE_NAME, competition, season, match_date.isoformat(), home_key, away_key))
     source_key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
     return {
         "source_key": source_key,
@@ -431,7 +452,7 @@ def _build_app_finalized_payload(payload: AppFinalizedMatchRequest, client) -> d
         "status": "FINISHED",
         "source_url": f"https://api.football-data.org/v4/matches/{payload.match_id}",
         "competition_code": competition,
-        "competition_name": COMPETITIONS[competition]["name"],
+        "competition_name": APP_FINALIZED_COMPETITIONS[competition]["name"],
         "season": season,
         "match_date": match_date.isoformat(),
         "home_team": home_name,

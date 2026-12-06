@@ -974,14 +974,14 @@ function FootballHistoricalIntelligenceCenter() {
   }
 
   async function runLeagueValidation() {
-    const codes = ["PL", "PD", "SA", "BL1", "FL1"];
+    const codes = ["PL", "PD", "SA", "BL1", "FL1", "DED", "PPL", "BSA", "CL"];
     setLeagueValidation([]);
     setLeagueValidationError("");
     setLeagueValidationLoading(true);
     try {
       const completed: any[] = [];
       for (const code of codes) {
-        setLeagueValidationProgress(`Evaluando ${code} · ${completed.length + 1}/5`);
+        setLeagueValidationProgress(`Evaluando ${code} · ${completed.length + 1}/9`);
         const params = new URLSearchParams({ competition: code, limit: "1500" });
         const response = await fetch(`${API}/archive/research-backtest?${params.toString()}`);
         const body = await response.json();
@@ -2349,7 +2349,7 @@ export default function FootballApp() {
     const fullTime = match.score?.fullTime;
     const homeScore = fullTime?.home;
     const awayScore = fullTime?.away;
-    const supported = ["PL", "PD", "SA", "BL1", "FL1"].includes(competition);
+    const supported = ["PL", "PD", "SA", "BL1", "FL1", "DED", "PPL", "BSA", "CL"].includes(competition);
     if (!supported || status !== "FINISHED" || !match.utcDate ||
         !match.homeTeam?.name || !match.awayTeam?.name ||
         !match.archive_verification_token ||
@@ -2745,7 +2745,7 @@ export default function FootballApp() {
                 <div style={{ fontWeight: 700 }}>{away}</div><small style={{ color: "#9ca3af" }}>{match.awayTeam?.tla || ""}</small>
               </div>
             </div>
-            {String(match.status || "").toUpperCase() === "FINISHED" && ["PL", "PD", "SA", "BL1", "FL1"].includes(competition) && <section style={{ margin: "8px 0 12px", padding: 10, border: "1px solid #166534", borderRadius: 8, background: "#071b12" }}>
+            {String(match.status || "").toUpperCase() === "FINISHED" && ["PL", "PD", "SA", "BL1", "FL1", "DED", "PPL", "BSA", "CL"].includes(competition) && <section style={{ margin: "8px 0 12px", padding: 10, border: "1px solid #166534", borderRadius: 8, background: "#071b12" }}>
               <div style={{ fontSize: 11, color: "#bbf7d0", marginBottom: 7 }}>Resultado final confirmado por la aplicación · incorporación manual al archivo propio</div>
               <button type="button" onClick={() => archiveFinishedMatch(match)} disabled={archiveSavingId === match.id} style={{ ...buttonStyle, width: "100%", background: "#166534", borderColor: "#4ade80" }}>
                 {archiveSavingId === match.id ? "Validando y guardando…" : "Guardar encuentro en histórico propio"}
