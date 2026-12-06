@@ -222,11 +222,16 @@ def football_prediction_history(
     model_scope: str = Query("OFFICIAL", pattern="^(OFFICIAL|EXPERIMENTAL|ALL)$"),
     date_from: date | None = Query(None, alias="dateFrom"),
     date_to: date | None = Query(None, alias="dateTo"),
-    limit: int = Query(200, ge=1, le=500),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, alias="pageSize", ge=1, le=100),
+    # Backward compatibility for existing clients using limit; new UI uses page/pageSize.
+    limit: int | None = Query(None, ge=1, le=500),
 ):
     """Return immutable football snapshots with an explicit competition/model scope."""
     if date_from and date_to and date_from > date_to:
         raise HTTPException(status_code=422, detail="La fecha inicial no puede ser posterior a la fecha final.")
+    effective_page_size = limit if limit is not None else page_size
+    offset = (page - 1) * effective_page_size
     try:
         query = (
             get_supabase_client().table("football_prediction_snapshots")
@@ -240,7 +245,7 @@ def football_prediction_history(
             )
             .order("kickoff_at", desc=True)
             .order("created_at", desc=True)
-            .limit(limit)
+            .range(offset, offset + effective_page_size - 1)
         )
         if competition:
             query = query.eq("competition_code", competition.upper())
@@ -278,6 +283,21 @@ def football_prediction_history(
                 "date_to": date_to.isoformat() if date_to else None,
             },
             "snapshots": rows,
+            "pagination": {
+                "page": page,
+                "page_size": effective_page_size,
+                "total_pages": (
+                    (result.count + effective_page_size - 1) // effective_page_size
+                    if result.count is not None and result.count > 0 else 0
+                ),
+                "has_previous": page > 1,
+                "has_next": (
+                    page * effective_page_size < result.count
+                    if result.count is not None else len(rows) == effective_page_size
+                ),
+                "start": offset + 1 if rows else 0,
+                "end": offset + len(rows),
+            },
             "source": "football_prediction_snapshots",
         }
     except Exception as exc:
