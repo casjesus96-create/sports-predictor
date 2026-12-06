@@ -2287,6 +2287,9 @@ export default function FootballApp() {
   const [includeExternalH2h, setIncludeExternalH2h] = useState(false);
   const [historyRows, setHistoryRows] = useState<any[]>([]);
   const [historyCount, setHistoryCount] = useState(0);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyTotalPages, setHistoryTotalPages] = useState(0);
+  const [historyPageSize] = useState(50);
   const [historyEvaluation, setHistoryEvaluation] = useState<any>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
@@ -2402,10 +2405,16 @@ export default function FootballApp() {
     teamFilter: string = historyTeamSearch,
     dateFromFilter: string = historyDateFrom,
     dateToFilter: string = historyDateTo,
+    page: number = 1,
   ) {
     setHistoryLoading(true); setHistoryError(""); setView("history");
+    setHistoryPage(page);
     try {
-      const params = new URLSearchParams({ limit: "500", model_scope: modelScope });
+      const params = new URLSearchParams({
+        page: String(page),
+        pageSize: String(historyPageSize),
+        model_scope: modelScope,
+      });
       if (competitionFilter !== "ALL") params.set("competition", competitionFilter);
       if (statusFilter !== "ALL") params.set("status", statusFilter);
       if (teamFilter.trim()) params.set("team", teamFilter.trim());
@@ -2423,6 +2432,7 @@ export default function FootballApp() {
       if (!evaluationResponse.ok) throw new Error(evaluationBody.detail || "No se pudo calcular el rendimiento histórico.");
       setHistoryRows(body.snapshots || []);
       setHistoryCount(Number(body.count ?? (body.snapshots || []).length));
+      setHistoryTotalPages(Number(body.pagination?.total_pages ?? 0));
       setHistoryEvaluation(evaluationBody);
       setSelectedSnapshotId(null);
     } catch (err: unknown) {
@@ -2632,7 +2642,9 @@ export default function FootballApp() {
             <input aria-label="Fecha final del historial" type="date" value={historyDateTo} min={historyDateFrom || undefined} onChange={event => setHistoryDateTo(event.target.value)} style={{ minHeight: 38, minWidth: 0, padding: 7, borderRadius: 7, border: "1px solid #475569", background: "#111827", color: "#f9fafb" }} />
           </label>
         </div>
-        <p aria-live="polite" style={{ color: "#9ca3af", fontSize: 11, margin: "0 0 10px" }}>Coincidencias totales: {historyCount} · se muestran hasta 500 registros, ordenados del más reciente al más antiguo.</p>
+        <p aria-live="polite" style={{ color: "#9ca3af", fontSize: 11, margin: "0 0 10px" }}>
+          Coincidencias totales: {historyCount} · página {historyPage} de {Math.max(historyTotalPages, 1)} · {historyPageSize} registros por página, del más reciente al más antiguo.
+        </p>
         {historyError && <p role="alert" style={{ color: "#fecaca" }}>{historyError}</p>}
         {crossLeagueError && <p role="alert" style={{ color: "#fecaca" }}>{crossLeagueError}</p>}
         {crossLeagueComparison && crossLeagueSeasons && <section style={{ margin: "12px 0", padding: 12, borderRadius: 8, background: "#172033" }}>
@@ -2712,6 +2724,15 @@ export default function FootballApp() {
             </section>}
           </article>;
         })}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 14, paddingTop: 12, borderTop: "1px solid #374151" }}>
+          <span style={{ color: "#9ca3af", fontSize: 11 }}>
+            {historyCount === 0 ? "Sin registros" : `Mostrando ${(historyPage - 1) * historyPageSize + 1}–${Math.min(historyPage * historyPageSize, historyCount)} de ${historyCount}`}
+          </span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" onClick={() => loadHistory(historyStatus, historyCompetition, historyModelScope, historyTeamSearch, historyDateFrom, historyDateTo, historyPage - 1)} disabled={historyLoading || historyPage <= 1} style={{ ...buttonStyle, background: "#334155" }}>Anterior</button>
+            <button type="button" onClick={() => loadHistory(historyStatus, historyCompetition, historyModelScope, historyTeamSearch, historyDateFrom, historyDateTo, historyPage + 1)} disabled={historyLoading || historyPage >= historyTotalPages} style={{ ...buttonStyle, background: "#334155" }}>Siguiente</button>
+          </div>
+        </div>
       </section>}
 
       {view === "games" && <>
