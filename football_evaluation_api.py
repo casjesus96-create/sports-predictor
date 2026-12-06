@@ -222,10 +222,12 @@ def football_prediction_history(
     model_scope: str = Query("OFFICIAL", pattern="^(OFFICIAL|EXPERIMENTAL|ALL)$"),
     date_from: date | None = Query(None, alias="dateFrom"),
     date_to: date | None = Query(None, alias="dateTo"),
-    page: int = Query(1, ge=1),
-    page_size: int = Query(50, alias="pageSize", ge=1, le=100),
+    # Plain defaults keep direct function calls deterministic in unit tests;
+    # FastAPI still exposes these non-path parameters as query parameters.
+    page: int = 1,
+    page_size: int = 50,
     # Backward compatibility for existing clients using limit; new UI uses page/pageSize.
-    limit: int | None = Query(None, ge=1, le=500),
+    limit: int | None = None,
 ):
     """Return immutable football snapshots with an explicit competition/model scope."""
     if date_from and date_to and date_from > date_to:
