@@ -2733,7 +2733,7 @@ export default function FootballApp() {
             <button type="button" onClick={() => loadHistory(historyStatus, historyCompetition, historyModelScope, historyTeamSearch, historyDateFrom, historyDateTo, historyPage + 1)} disabled={historyLoading || historyPage >= historyTotalPages} style={{ ...buttonStyle, background: "#334155" }}>Siguiente</button>
           </div>
         </div>
-      </section>
+      </section>}
 
       {view === "games" && <>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "14px 0" }}>
