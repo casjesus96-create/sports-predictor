@@ -433,6 +433,10 @@ def _build_app_finalized_payload(payload: AppFinalizedMatchRequest, client) -> d
     if competition == "BSA":
         # Brasileirão is a calendar-year competition, unlike European seasons.
         season = str(match_date.year)
+    elif competition in {"PPL", "DED", "CL"}:
+        # The Openfootball archive stores these seasons by their start year.
+        start_year = match_date.year if match_date.month >= 7 else match_date.year - 1
+        season = str(start_year)
     else:
         start_year = match_date.year if match_date.month >= 7 else match_date.year - 1
         season = season_code(start_year)
