@@ -173,7 +173,7 @@ def test_history_defaults_to_official_model_and_supports_all_competitions(monkey
     result = api.football_prediction_history(
         competition=None, team=None, result_status=None,
         model_version=None, model_scope="OFFICIAL",
-        date_from=None, date_to=None, limit=500,
+        date_from=None, date_to=None, page=1, limit=500,
     )
 
     assert result["count"] == 1
@@ -212,7 +212,7 @@ def test_history_can_separate_experimental_and_all_model_snapshots(monkeypatch):
     experimental = api.football_prediction_history(
         competition="pl", team=None, result_status="PENDING",
         model_version=None, model_scope="EXPERIMENTAL",
-        date_from=None, date_to=None, limit=200,
+        date_from=None, date_to=None, page=1, limit=200,
     )
     assert ("neq", "model_version", api.MODEL_VERSION) in query.filters
     assert ("eq", "competition_code", "PL") in query.filters
@@ -270,7 +270,7 @@ def test_history_applies_team_and_inclusive_calendar_date_filters(monkeypatch):
     result = api.football_prediction_history(
         competition="PL", team="Liverpool", result_status="SETTLED",
         model_version=None, model_scope="OFFICIAL",
-        date_from=date(2026, 11, 1), date_to=date(2026, 11, 29), limit=500,
+        date_from=date(2026, 11, 1), date_to=date(2026, 11, 29), page=1, limit=500,
     )
 
     assert result["count"] == 1
