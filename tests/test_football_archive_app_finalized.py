@@ -100,3 +100,40 @@ def test_brasileirao_manual_archive_uses_calendar_year_and_openfootball_identity
     assert row["season"] == "2026"
     assert row["source_key"] == hashlib.sha256(identity.encode("utf-8")).hexdigest()
     assert row["result"] == "D"
+
+@pytest.mark.parametrize(
+    "competition, utc_date, expected_season",
+    [
+        ("PPL", "2026-03-15T20:30:00Z", "2025"),
+        ("DED", "2026-03-15T20:30:00Z", "2025"),
+        ("CL", "2026-03-15T20:30:00Z", "2025"),
+        ("BSA", "2026-03-15T20:30:00Z", "2026"),
+    ],
+)
+def test_openfootball_competitions_reuse_existing_natural_archive_key(
+    monkeypatch, competition, utc_date, expected_season
+):
+    monkeypatch.setenv("FOOTBALL_ARCHIVE_SIGNING_SECRET", "test-secret")
+    values = {
+        "match_id": 987656,
+        "competition_code": competition,
+        "status": "FINISHED",
+        "utc_date": utc_date,
+        "home_team": "Club Alpha",
+        "away_team": "Club Beta",
+        "home_score": 1,
+        "away_score": 1,
+    }
+    payload = AppFinalizedMatchRequest(
+        **values,
+        verification_token=create_app_finalized_verification_token(values),
+    )
+
+    row = _build_app_finalized_payload(payload, _Client())
+
+    identity = "|".join((
+        "openfootball", competition, expected_season, row["match_date"],
+        row["home_team_key"], row["away_team_key"],
+    ))
+    assert row["season"] == expected_season
+    assert row["source_key"] == hashlib.sha256(identity.encode("utf-8")).hexdigest()
